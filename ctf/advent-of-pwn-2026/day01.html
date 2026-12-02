@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Northlight &mdash; Advent of Pwn 2026, Day 01</title>
+<style>
+  :root{
+    --bg:#06070a;           /* near-black */
+    --panel:#0d0f14;        /* cards */
+    --panel2:#101319;       /* code */
+    --text:#e9eaee;
+    --muted:#8d94a1;
+    --hair:rgba(255,255,255,.08);
+    --red:#e5565b;          /* holly berry */
+    --green:#54c98a;        /* pine */
+    --gold:#e8c268;         /* star / north light */
+    --ice:#7fd1e6;          /* aurora */
+    --mono:"Cascadia Mono",Consolas,"SF Mono",Menlo,monospace;
+    --sans:"Segoe UI",system-ui,Roboto,Helvetica,Arial,sans-serif;
+    --serif:"Hoefler Text",Georgia,"Times New Roman",serif;
+  }
+  *{box-sizing:border-box;margin:0}
+  html{scrollbar-width:thin;scrollbar-color:rgba(132,209,230,.5) transparent}
+  body{background:var(--bg);color:var(--text);font:15px/1.65 var(--sans);
+    padding:22px 16px 48px;position:relative;overflow-x:hidden}
+  /* faint night sky + aurora wash, holiday-subtle */
+  body::before{content:"";position:fixed;inset:0;z-index:-1;
+    background:
+      radial-gradient(640px 300px at 78% -8%, rgba(84,201,138,.09), transparent 70%),
+      radial-gradient(560px 320px at 10% -4%, rgba(127,209,230,.07), transparent 70%),
+      radial-gradient(1px 1px at 20% 30%, rgba(255,255,255,.6), transparent),
+      radial-gradient(1px 1px at 70% 18%, rgba(255,255,255,.45), transparent),
+      radial-gradient(1px 1px at 42% 12%, rgba(255,255,255,.5), transparent),
+      radial-gradient(1px 1px at 88% 40%, rgba(255,255,255,.4), transparent),
+      radial-gradient(1px 1px at 33% 52%, rgba(255,255,255,.35), transparent),
+      radial-gradient(1px 1px at 60% 62%, rgba(255,255,255,.3), transparent);}
+  .frame{max-width:820px;margin:0 auto}
+
+  /* top bar */
+  .topbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;row-gap:6px;
+    font:11px var(--mono);letter-spacing:2px;text-transform:uppercase;color:var(--muted);
+    padding:0 2px 12px;border-bottom:1px solid var(--hair)}
+  .topbar .flake{color:var(--ice)}
+  .topbar .solved{color:var(--green)}
+
+  /* hero */
+  .hero{padding:40px 2px 8px}
+  .kicker{font:11px var(--mono);letter-spacing:3px;text-transform:uppercase;color:var(--gold);margin-bottom:14px}
+  h1{font:600 52px/1.02 var(--serif);letter-spacing:.5px}
+  h1 .glow{color:#fff;text-shadow:0 0 22px rgba(127,209,230,.45),0 0 44px rgba(84,201,138,.2)}
+  .cane{height:4px;border-radius:4px;margin:18px 0 0;max-width:230px;
+    background:repeating-linear-gradient(45deg,var(--red) 0 9px,#f3f5f7 9px 18px)}
+  .tagline{color:var(--muted);font-style:italic;margin-top:14px}
+  .meta{display:flex;gap:22px;flex-wrap:wrap;margin-top:18px;font:12px var(--mono);color:var(--muted)}
+  .meta b{color:var(--text);font-weight:600}
+  .meta .s{color:var(--gold)}
+
+  /* cards */
+  .card{background:var(--panel);border:1px solid var(--hair);border-radius:14px;padding:18px 20px;margin-top:16px}
+  .lead b{color:var(--gold)}
+
+  /* section head */
+  .sec{display:flex;align-items:baseline;gap:12px;margin:38px 0 4px}
+  .sec .no{font:700 13px var(--mono);color:var(--red)}
+  .sec .flake{color:var(--ice);font-size:12px}
+  .sec h2{font:700 13px var(--sans);letter-spacing:2.5px;text-transform:uppercase;color:var(--text)}
+  .sec .rule{flex:1;height:1px;background:var(--hair);align-self:center}
+
+  p{margin:10px 0}
+  h3{font:700 12px var(--sans);letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin:16px 0 4px}
+  ul{margin:8px 0 6px 20px}
+  li{margin:5px 0}
+  em{color:var(--text)}
+
+  /* inline + block code */
+  code{font:12.5px var(--mono);background:rgba(127,209,230,.12);color:var(--ice);border-radius:5px;padding:1px 6px}
+  pre.code{background:var(--panel2);border:1px solid var(--hair);border-radius:10px;
+    padding:14px 16px;margin:12px 0;overflow-x:auto;font:12.5px/1.6 var(--mono);color:#dfe3e9;white-space:pre}
+  pre.code code{background:none;padding:0;color:inherit}
+  pre.code .c{color:#7c8698}            /* comment */
+  pre.code .o{color:var(--gold)}        /* highlight */
+  pre.code .g{color:var(--green)}       /* flag string */
+  pre.code .r{color:var(--red)}
+  .danger{color:var(--red)}
+
+  /* table */
+  .tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:4px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px}
+  th{text-align:left;font:600 10.5px var(--mono);letter-spacing:1.5px;text-transform:uppercase;
+    color:var(--muted);padding:10px 14px;border-bottom:1px solid var(--hair)}
+  td{padding:10px 14px;border-bottom:1px solid var(--hair);vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  td:first-child{font:700 12px var(--mono);color:var(--ice);white-space:nowrap}
+
+  /* callout */
+  .callout{display:flex;gap:12px;align-items:flex-start}
+  .callout .mk{font-size:18px;line-height:1.3;flex:none}
+  .callout.good{border-color:rgba(84,201,138,.3)}
+  .callout.warn{border-color:rgba(229,86,91,.3)}
+  .callout b{color:var(--gold)}
+  .callout.warn b{color:var(--red)}
+
+  /* terminal / server reply */
+  .term{background:#04050a;border:1px solid var(--hair);border-radius:10px;padding:14px 16px;margin-top:12px;
+    font:12.5px/1.75 var(--mono);color:#cdd3dc}
+  .term .flag{color:var(--green);text-shadow:0 0 14px rgba(84,201,138,.4)}
+
+  /* footer */
+  .foot{margin-top:46px;padding-top:14px;border-top:1px solid var(--hair);
+    display:flex;justify-content:space-between;flex-wrap:wrap;row-gap:6px;
+    font:10.5px var(--mono);letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+  .foot .flake{color:var(--ice)}
+  .topbar a,.foot a{color:inherit;text-decoration:none;border-bottom:1px solid transparent}
+  .topbar a:hover,.foot a:hover{color:var(--ice);border-color:rgba(127,209,230,.5)}
+
+  @media (max-width:520px){
+    h1{font-size:40px}
+    .meta{gap:14px}
+    th,td{padding:9px 10px}
+    .hero{padding:30px 2px 6px}
+  }
+  @media print{
+    body::before{display:none}
+    .card,.term,pre.code{background:#fff;color:#111;border-color:#ccc}
+    body{background:#fff;color:#111}
+  }
+</style>
+</head>
+<body>
+<div class="frame">
+
+  <div class="topbar">
+    <span><span class="flake">&#10052;</span> <a href="index.html">Advent of Pwn &middot; 2026</a></span>
+    <span>Day 01 &middot; <span class="solved">Solved</span></span>
+  </div>
+
+  <div class="hero">
+    <div class="kicker">CTF Writeup</div>
+    <h1><span class="glow">Northlight</span></h1>
+    <div class="cane"></div>
+    <p class="tagline">A tiny MMO at the top of the world. Everyone is an elf.</p>
+    <div class="meta">
+      <span><span class="s">&#10052;</span> Class <b>web / game-hacking</b></span>
+      <span><span class="s">&#10052;</span> Date <b>2026-12-01</b></span>
+    </div>
+  </div>
+
+  <div class="card callout">
+    <span class="mk">&#127876;</span>
+    <div class="lead"><b>In one line.</b> The North Pole hands out the real flag with no quest or item
+    guard. The only thing protecting it is a barrier (&ldquo;the Veil&rdquo;) that exists only in the
+    client. The server trusts the client for movement and never checks tile collision, so one crafted
+    &ldquo;walk here&rdquo; command runs the avatar straight through the Veil to the Pole, and the server
+    returns the flag. <b style="color:var(--text)">Root cause:</b> client-authoritative movement with no
+    server-side collision check.</div>
+  </div>
+
+  <div class="sec"><span class="no">01</span><span class="flake">&#10052;</span><h2>Recon and key files</h2><span class="rule"></span></div>
+  <div class="card">
+    <div class="tblwrap"><table>
+      <thead><tr><th>File</th><th>Role</th></tr></thead>
+      <tbody>
+        <tr><td>server/main.js</td><td>Reads <code>/flag</code> at start-up, drops privileges, hosts static files and the WebSocket</td></tr>
+        <tr><td>server/server.js</td><td>Session logic: command dispatch, movement, interactions (the flag handler lives here)</td></tr>
+        <tr><td>shared/data/resources.js</td><td>Defines the Pole object with <code>use: 'flag'</code></td></tr>
+        <tr><td>shared/world/gen.js</td><td>Deterministic map, including the <code>blocked()</code> tiles that form the Veil</td></tr>
+        <tr><td>shared/protocol.js</td><td>Wire opcodes shared by client and server</td></tr>
+      </tbody>
+    </table></div>
+    <p>First move was grep, not a full read:</p>
+<pre class="code"><span class="c"># point straight at the flag's path through the code</span>
+grep -rni 'flag' /challenge/server /challenge/shared
+grep -rniE 'readfile|process.env|/flag|execsync' /challenge/server</pre>
+  </div>
+
+  <div class="sec"><span class="no">02</span><span class="flake">&#10052;</span><h2>How the flag is delivered</h2><span class="rule"></span></div>
+  <div class="card">
+    <p><code>main.js</code> reads the flag into memory at start-up and exposes it as <code>io.flag()</code>:</p>
+<pre class="code">const FLAG = process.env.FLAG_FILE || '/flag';
+const flag = (() =&gt; { try { return readFileSync(FLAG,'utf8').trim(); } catch { return ''; } })();
+<span class="c">// the io object handed to the game carries:  flag: () =&gt; flag</span></pre>
+    <p>The Pole (<code>resources.js</code>: <code>use: 'flag'</code>) runs this case in <code>server.js</code>,
+    with <span class="danger">no quest or item check</span>:</p>
+<pre class="code">case 'flag': {
+  this.emit({ e: 'flag' });
+  this.msg('You haul on the halyard, and the great banner comes down the Pole and into your arms.', 'lore');
+  return this.msg(<span class="g">`Stitched along the hem: ${this.io.flag()}`</span>, 'quest');
+}</pre>
+  </div>
+
+  <div class="sec"><span class="no">03</span><span class="flake">&#10052;</span><h2>The only guard: approach()</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>Reaching that case needs <code>approach()</code> to succeed against the Pole, and <code>approach</code>
+    is satisfied purely by the player&rsquo;s <em>current</em> coordinates:</p>
+<pre class="code">objTick(it) {
+  const o = this.world.objects[it.id];
+  if (!this.approach(besideRect(o.x,o.y,o.w,o.h), o.x, o.y)) return;  <span class="c">// the gate</span>
+  switch (OBJECTS[o.type].use) { <span class="c">/* ... case 'flag' ... */</span> }
+}
+approach(goal) {
+  const p = this.p;
+  if (goal(p.x, p.y)) { this.stopMoving(); return true; }  <span class="c">// beside it now? done.</span>
+  if (p.path.length) { it.stranded = 0; return false; }     <span class="c">// still walking? keep going.</span>
+}</pre>
+    <p>So the whole problem reduces to: put <code>p.x, p.y</code> on a tile beside the Pole. Whoever controls
+    position controls the flag.</p>
+  </div>
+
+  <div class="sec"><span class="no">04</span><span class="flake">&#10052;</span><h2>The barrier is client-side only</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>The Veil is a set of blocked tiles in <code>gen.js</code>. The question is whether the <em>server</em>
+    enforces them during movement. It does not. <code>plot()</code> builds a path from the client-supplied
+    start and step string, checking only map bounds:</p>
+<pre class="code"><span class="c">// plot(): the ONLY validation on a submitted path is map bounds</span>
+if (x &lt; 0 || y &lt; 0 || x &gt;= MAP_W || y &gt;= MAP_H) return null;  <span class="c">// no blocked() call</span>
+path.push([x, y]);</pre>
+    <p>And the per-tick mover commits each tile with no collision check and no reset:</p>
+<pre class="code">tickMove() {
+  if (!this.p.path.length) return;
+  const [x, y] = this.p.path.shift();
+  this.p.x = x; this.p.y = y;   <span class="c">// no blocked() check, no spawn-reset</span>
+}</pre>
+    <p>The one <code>blocked()</code> check against the player runs in <code>boot()</code> at save-load time
+    only, not while walking. Nothing stops a crafted path from crossing the Veil.</p>
+  </div>
+
+  <div class="card callout warn">
+    <span class="mk">&#10054;</span>
+    <div><b>Side note.</b> Reading the flag out of the server&rsquo;s memory is deliberately closed: the
+    process keeps its real uid as root (<code>seteuid</code>, not <code>setuid</code>), so it is not
+    dumpable and <code>/proc/&lt;pid&gt;/mem</code> is unreadable as <code>hacker</code>. The game is the
+    intended way in.</div>
+  </div>
+
+  <div class="sec"><span class="no">05</span><span class="flake">&#10052;</span><h2>The exploit</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>The game runs in a cross-origin iframe, so I drove it by navigating a tab directly to the game&rsquo;s
+    own URL, which makes its JavaScript scriptable. The client exposes decoded state on
+    <code>window.northlight</code>: <code>game.state.me</code> (the player),
+    <code>renderer.world.objects</code> (every object), and <code>game.nav.send(cmd)</code> (send a raw
+    command).</p>
+    <p>Player at <code>(108,94)</code>; Pole id 12 at <code>(96,96)</code>. Walk south-west twice then west
+    nine times to tile <code>(97,96)</code>, beside the Pole, straight through the Veil:</p>
+<pre class="code">const nl = window.northlight, me = nl.game.state.me;
+nl.game.nav.send({ c: 'obj', id: 12, x: me.x, y: me.y, dirs: <span class="o">'66333333333'</span> });
+<span class="c">// if it stops one tile short while the walk animates, resend once adjacent:</span>
+nl.game.nav.send({ c: 'obj', id: 12, x: 97, y: 96, dirs: '' });</pre>
+    <p>The server walked the avatar through the barrier and, on arrival beside the Pole, returned:</p>
+    <div class="term">You haul on the halyard, and the great banner comes down the Pole and into your arms.<br>
+    <span class="flag">Stitched along the hem: pwn.college{&hellip;}</span></div>
+  </div>
+
+  <div class="sec"><span class="no">06</span><span class="flake">&#10052;</span><h2>Root cause and fix</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>The server treats the client as the source of truth for position. Movement is validated for bounds
+    but never for collision, and the only collision-aware reset runs at load time. Every &ldquo;you must be
+    here to do this&rdquo; check that depends on position is therefore defeated.</p>
+    <h3>Fix</h3>
+    <ul>
+      <li>In <code>tickMove()</code> and <code>plot()</code>, reject or clamp any step onto a blocked tile.</li>
+      <li>Validate that each submitted step is to an adjacent, open tile and is contiguous from the
+      server&rsquo;s recorded position, rather than trusting <code>cmd.x, cmd.y</code>.</li>
+      <li>Honor the map&rsquo;s blocked tiles during movement; the gate and quest logic already exist
+      server-side.</li>
+    </ul>
+    <p>With collision enforced on the server, the Pole is reachable only by legitimately opening the gate,
+    and the unguarded <code>case 'flag'</code> becomes harmless.</p>
+  </div>
+
+  <div class="foot">
+    <span><span class="flake">&#10052;</span> Northlight &middot; <a href="index.html">Advent of Pwn 2026</a> &middot; Day 01</span>
+  </div>
+
+</div>
+</body>
+</html>
