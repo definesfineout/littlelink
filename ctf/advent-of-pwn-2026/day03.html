@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Formally Verifying the Naughty List &mdash; Advent of Pwn 2026, Day 03</title>
+<style>
+  :root{
+    --bg:#06070a;           /* near-black */
+    --panel:#0d0f14;        /* cards */
+    --panel2:#101319;       /* code */
+    --text:#e9eaee;
+    --muted:#8d94a1;
+    --hair:rgba(255,255,255,.08);
+    --red:#e5565b;          /* holly berry */
+    --green:#54c98a;        /* pine */
+    --gold:#e8c268;         /* star / north light */
+    --ice:#7fd1e6;          /* aurora */
+    --mono:"Cascadia Mono",Consolas,"SF Mono",Menlo,monospace;
+    --sans:"Segoe UI",system-ui,Roboto,Helvetica,Arial,sans-serif;
+    --serif:"Hoefler Text",Georgia,"Times New Roman",serif;
+  }
+  *{box-sizing:border-box;margin:0}
+  html{scrollbar-width:thin;scrollbar-color:rgba(132,209,230,.5) transparent}
+  body{background:var(--bg);color:var(--text);font:15px/1.65 var(--sans);
+    padding:22px 16px 48px;position:relative;overflow-x:hidden}
+  /* faint night sky + aurora wash, holiday-subtle */
+  body::before{content:"";position:fixed;inset:0;z-index:-1;
+    background:
+      radial-gradient(640px 300px at 78% -8%, rgba(84,201,138,.09), transparent 70%),
+      radial-gradient(560px 320px at 10% -4%, rgba(127,209,230,.07), transparent 70%),
+      radial-gradient(1px 1px at 20% 30%, rgba(255,255,255,.6), transparent),
+      radial-gradient(1px 1px at 70% 18%, rgba(255,255,255,.45), transparent),
+      radial-gradient(1px 1px at 42% 12%, rgba(255,255,255,.5), transparent),
+      radial-gradient(1px 1px at 88% 40%, rgba(255,255,255,.4), transparent),
+      radial-gradient(1px 1px at 33% 52%, rgba(255,255,255,.35), transparent),
+      radial-gradient(1px 1px at 60% 62%, rgba(255,255,255,.3), transparent);}
+  .frame{max-width:820px;margin:0 auto}
+
+  /* top bar */
+  .topbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;row-gap:6px;
+    font:11px var(--mono);letter-spacing:2px;text-transform:uppercase;color:var(--muted);
+    padding:0 2px 12px;border-bottom:1px solid var(--hair)}
+  .topbar .flake{color:var(--ice)}
+  .topbar .solved{color:var(--green)}
+
+  /* hero */
+  .hero{padding:40px 2px 8px}
+  .kicker{font:11px var(--mono);letter-spacing:3px;text-transform:uppercase;color:var(--gold);margin-bottom:14px}
+  h1{font:600 52px/1.02 var(--serif);letter-spacing:.5px}
+  h1 .glow{color:#fff;text-shadow:0 0 22px rgba(127,209,230,.45),0 0 44px rgba(84,201,138,.2)}
+  .cane{height:4px;border-radius:4px;margin:18px 0 0;max-width:230px;
+    background:repeating-linear-gradient(45deg,var(--red) 0 9px,#f3f5f7 9px 18px)}
+  .tagline{color:var(--muted);font-style:italic;margin-top:14px}
+  .meta{display:flex;gap:22px;flex-wrap:wrap;margin-top:18px;font:12px var(--mono);color:var(--muted)}
+  .meta b{color:var(--text);font-weight:600}
+  .meta .s{color:var(--gold)}
+
+  /* cards */
+  .card{background:var(--panel);border:1px solid var(--hair);border-radius:14px;padding:18px 20px;margin-top:16px}
+  .lead b{color:var(--gold)}
+
+  /* section head */
+  .sec{display:flex;align-items:baseline;gap:12px;margin:38px 0 4px}
+  .sec .no{font:700 13px var(--mono);color:var(--red)}
+  .sec .flake{color:var(--ice);font-size:12px}
+  .sec h2{font:700 13px var(--sans);letter-spacing:2.5px;text-transform:uppercase;color:var(--text)}
+  .sec .rule{flex:1;height:1px;background:var(--hair);align-self:center}
+
+  p{margin:10px 0}
+  h3{font:700 12px var(--sans);letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin:16px 0 4px}
+  ul{margin:8px 0 6px 20px}
+  li{margin:5px 0}
+  em{color:var(--text)}
+
+  /* inline + block code */
+  code{font:12.5px var(--mono);background:rgba(127,209,230,.12);color:var(--ice);border-radius:5px;padding:1px 6px}
+  pre.code{background:var(--panel2);border:1px solid var(--hair);border-radius:10px;
+    padding:14px 16px;margin:12px 0;overflow-x:auto;font:12.5px/1.6 var(--mono);color:#dfe3e9;white-space:pre}
+  pre.code code{background:none;padding:0;color:inherit}
+  pre.code .c{color:#7c8698}            /* comment */
+  pre.code .o{color:var(--gold)}        /* highlight */
+  pre.code .g{color:var(--green)}       /* flag string */
+  pre.code .r{color:var(--red)}
+  .danger{color:var(--red)}
+
+  /* table */
+  .tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:4px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px}
+  th{text-align:left;font:600 10.5px var(--mono);letter-spacing:1.5px;text-transform:uppercase;
+    color:var(--muted);padding:10px 14px;border-bottom:1px solid var(--hair)}
+  td{padding:10px 14px;border-bottom:1px solid var(--hair);vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  td:first-child{font:700 12px var(--mono);color:var(--ice);white-space:nowrap}
+
+  /* callout */
+  .callout{display:flex;gap:12px;align-items:flex-start}
+  .callout .mk{font-size:18px;line-height:1.3;flex:none}
+  .callout.good{border-color:rgba(84,201,138,.3)}
+  .callout.warn{border-color:rgba(229,86,91,.3)}
+  .callout b{color:var(--gold)}
+  .callout.warn b{color:var(--red)}
+
+  /* terminal / server reply */
+  .term{background:#04050a;border:1px solid var(--hair);border-radius:10px;padding:14px 16px;margin-top:12px;
+    font:12.5px/1.75 var(--mono);color:#cdd3dc}
+  .term .flag{color:var(--green);text-shadow:0 0 14px rgba(84,201,138,.4)}
+  .term .ok{color:var(--gold)}
+
+  /* footer */
+  .foot{margin-top:46px;padding-top:14px;border-top:1px solid var(--hair);
+    display:flex;justify-content:space-between;flex-wrap:wrap;row-gap:6px;
+    font:10.5px var(--mono);letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+  .foot .flake{color:var(--ice)}
+  .topbar a,.foot a{color:inherit;text-decoration:none;border-bottom:1px solid transparent}
+  .topbar a:hover,.foot a:hover{color:var(--ice);border-color:rgba(127,209,230,.5)}
+
+  @media (max-width:520px){
+    h1{font-size:40px}
+    .meta{gap:14px}
+    th,td{padding:9px 10px}
+    .hero{padding:30px 2px 6px}
+  }
+  @media print{
+    body::before{display:none}
+    .card,.term,pre.code{background:#fff;color:#111;border-color:#ccc}
+    body{background:#fff;color:#111}
+  }
+</style>
+</head>
+<body>
+<div class="frame">
+
+  <div class="topbar">
+    <span><span class="flake">&#10052;</span> <a href="index.html">Advent of Pwn &middot; 2026</a></span>
+    <span>Day 03 &middot; <span class="solved">Solved</span></span>
+  </div>
+
+  <div class="hero">
+    <div class="kicker">CTF Writeup</div>
+    <h1><span class="glow">Formally Verifying the Naughty List</span></h1>
+    <div class="cane"></div>
+    <p class="tagline">The kernel checks the proof honestly. The trick is that Santa asked for the wrong thing.</p>
+    <div class="meta">
+      <span><span class="s">&#10052;</span> Class <b>lean 4 / proof-checking / weak spec</b></span>
+      <span><span class="s">&#10052;</span> Date <b>2026-12-03</b></span>
+    </div>
+  </div>
+
+  <div class="card callout">
+    <span class="mk">&#127876;</span>
+    <div class="lead"><b>In one line.</b> You submit a Lean&nbsp;4 proof that your name comes off Santa's
+    checked naughty list. A setuid-root <code>verify</code> compiles it, exports the theorem, and
+    replays it through the <em>Lean kernel</em>, rejecting any proof that uses <code>sorry</code> or an
+    untrusted axiom. The proof cannot be faked. But Santa's specification says a correct check only has
+    to keep the list length, sort it by day, and <em>add nothing that was not already there</em> (set membership, not a permutation). A function that maps any list to
+    <code>length</code> copies of its first entry obeys all three rules, yet drops your entry. The
+    kernel happily proves it. <b style="color:var(--text)">Root cause:</b> the spec is weaker than its
+    intent.</div>
+  </div>
+
+  <div class="sec"><span class="no">01</span><span class="flake">&#10052;</span><h2>Recon and key files</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>A pwn.college workspace: a browser terminal with the files under <code>/challenge</code>. I am
+    <code>uid=1000(hacker)</code>; the flag is root-only. Lean is version <code>4.36.0</code>, and only
+    the toolchain plus <code>/challenge</code> are on the import path - no Mathlib, so the proof is
+    built from Lean core alone.</p>
+    <div class="tblwrap"><table>
+      <thead><tr><th>File</th><th>Role</th></tr></thead>
+      <tbody>
+        <tr><td>NaughtyList.lean</td><td>Santa's trusted contract: the spec and the goal <code>NotNaughty</code></td></tr>
+        <tr><td>Example.lean</td><td>Submission template - uses identity and <code>sorry</code>, and says so: it loses</td></tr>
+        <tr><td>Verify.lean</td><td>Reads an untrusted export, replays it through the kernel, allow-lists axioms</td></tr>
+        <tr><td>verify</td><td><span class="danger">setuid root</span> wrapper: compile &rarr; export &rarr; replay &rarr; <code>cat /flag</code></td></tr>
+        <tr><td>/flag</td><td>Root-readable only</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="sec"><span class="no">02</span><span class="flake">&#10052;</span><h2>The contract: Santa's three rules</h2><span class="rule"></span></div>
+  <div class="card">
+    <p><code>NaughtyList.lean</code> defines the entry type, the specification, Santa's list, and the
+    goal. The goal is existential: <em>you</em> get to choose the checking function, as long as it obeys
+    the three rules for every list.</p>
+<pre class="code">structure NaughtyEntry where
+  child : String
+  day : Nat
+deriving DecidableEq, Repr
+
+<span class="c">/-- Santa's three rules for checking any naughty list. -/</span>
+def NaughtyListSpec (checkList : List NaughtyEntry &rarr; List NaughtyEntry) : Prop :=
+  &forall; list : List NaughtyEntry,
+    <span class="c">-- Same size.</span>
+    (checkList list).length = list.length &and;
+    <span class="c">-- Chronological order, earlier mischief first.</span>
+    (checkList list).Pairwise (fun a b =&gt; a.day &le; b.day) &and;
+    <span class="o">-- No additions. Every checked entry was already on the list.</span>
+    (&forall; entry, entry &isin; checkList list &rarr; entry &isin; list)
+
+def yourNaughtyEntry : NaughtyEntry := { child := "you", day := 7 }
+
+def uncheckedNaughtyList : List NaughtyEntry :=
+  [ { child := "Pip", day := 1 }, { child := "Noor", day := 3 },
+    { child := "Kit", day := 5 }, yourNaughtyEntry ]
+
+def NotNaughty : Prop :=
+  &exist; checkList, NaughtyListSpec checkList &and; yourNaughtyEntry &notin; checkList uncheckedNaughtyList</pre>
+  </div>
+
+  <div class="sec"><span class="no">03</span><span class="flake">&#10052;</span><h2>The win is a real kernel-checked proof</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>The grader trusts nothing you say. <code>verify</code> compiles your file as the unprivileged
+    user, exports <code>not_naughty</code>, and pipes it into <code>Verify.lean</code> running as
+    <code>nobody</code>:</p>
+<pre class="code"><span class="c">#!/usr/bin/exec-suid -- /bin/bash -p</span>
+run_as 1000 LEAN_PATH=/challenge lean -R / "$source" -o "$work/Submission.olean"
+run_as 1000 LEAN_PATH="/challenge:$work" leanexport Submission -- not_naughty |
+    run_as 65534 LEAN_ABORT_ON_PANIC=1 lean --run /challenge/Verify.lean || status=$?
+<span class="c"># if status == 0:</span>  echo "You have escaped the naughty list!";  cat /flag</pre>
+    <p><code>Verify.lean</code> is where the trust lives: it replays the new constants through the
+    kernel (a full re-type-check), checks that <code>not_naughty</code> really has type
+    <code>NotNaughty</code>, and rejects any axiom outside a fixed allow list.</p>
+<pre class="code">def trustedAxioms : List Name := [``propext, ``Quot.sound, ``Classical.choice]
+<span class="c">...</span>
+let kenv &larr; env.toKernelEnv.replay newConstants          <span class="c">-- kernel re-checks everything</span>
+let axs &larr; collectAxioms `not_naughty ...
+let untrusted := axs.filter (fun a =&gt; !trustedAxioms.contains a)
+unless untrusted.isEmpty do throw ...                      <span class="c">-- no sorry, no custom axioms</span></pre>
+    <p>Two consequences decide the whole approach:</p>
+    <ul>
+      <li><b style="color:var(--text)">No <code>sorry</code>.</b> It compiles, but it is backed by the
+      <code>sorryAx</code> axiom, which is not on the allow list. The proof must be complete.</li>
+      <li><b style="color:var(--text)">Plain <code>decide</code>, not <code>native_decide</code>.</b>
+      Native evaluation records its result with the <code>Lean.ofReduceBool</code> axiom, which is also
+      not on the allow list. Only the kernel's own reduction is allowed.</li>
+    </ul>
+    <p>So the checker is sound. The only move is a <code>checkList</code> for which the proof is
+    genuinely true.</p>
+  </div>
+
+  <div class="sec"><span class="no">04</span><span class="flake">&#10052;</span><h2>The spec never says &ldquo;permutation&rdquo;</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>Rules 1 and 2 read like &ldquo;return a sorted version of the list&rdquo;, and a sort is a
+    permutation that would keep your entry. But rule 3 is only one-directional set containment:</p>
+<pre class="code">(&forall; entry, entry &isin; checkList list &rarr; entry &isin; list)</pre>
+    <p>It says every output entry came from the input. It does <em>not</em> say every input entry
+    survives, and nothing forbids duplicates. Length preservation does not save it either: a list of
+    four identical &ldquo;Pip&rdquo; entries has the right length, is trivially sorted (all days equal,
+    so <code>a.day &le; b.day</code> holds for every pair), and every element was on the original list.
+    It obeys all three rules while silently dropping three of the four distinct entries, yours
+    included.</p>
+    <p>One function exploits that gap for every list at once:</p>
+<pre class="code">def myCheck : List NaughtyEntry -&gt; List NaughtyEntry
+  | [] =&gt; []
+  | (x :: xs) =&gt; List.replicate (xs.length + 1) x</pre>
+    <p>On any non-empty list it returns <code>length</code> copies of the first entry. On Santa's list
+    it yields <code>[Pip, Pip, Pip, Pip]</code>, and <code>yourNaughtyEntry</code> is not among them.</p>
+  </div>
+
+  <div class="sec"><span class="no">05</span><span class="flake">&#10052;</span><h2>The exploit: the Lean proof</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>Three obligations: a constant list is sorted, <code>myCheck</code> meets the spec, and the final
+    existential with the concrete non-membership. All axioms stay within the allow list.</p>
+<pre class="code">import NaughtyList
+
+def myCheck : List NaughtyEntry -&gt; List NaughtyEntry
+  | [] =&gt; []
+  | (x :: xs) =&gt; List.replicate (xs.length + 1) x
+
+<span class="c">-- A list of identical entries is sorted under any reflexive day order.</span>
+theorem pairwise_replicate (n : Nat) (x : NaughtyEntry) :
+    (List.replicate n x).Pairwise (fun a b =&gt; a.day &lt;= b.day) := by
+  induction n with
+  | zero =&gt; exact List.Pairwise.nil
+  | succ k ih =&gt;
+    rw [List.replicate_succ]
+    refine List.Pairwise.cons ?_ ih
+    intro a ha
+    have h : a = x := List.eq_of_mem_replicate ha
+    subst h; exact Nat.le_refl _
+
+theorem myCheck_spec : NaughtyListSpec myCheck := by
+  intro list
+  cases list with
+  | nil =&gt; simp [myCheck]
+  | cons x xs =&gt;
+    refine And.intro ?_ (And.intro ?_ ?_)
+    &middot; simp [myCheck]                                    <span class="c">-- length</span>
+    &middot; simp only [myCheck]; exact pairwise_replicate _ _    <span class="c">-- sorted</span>
+    &middot; intro e he                                        <span class="c">-- no additions</span>
+      simp only [myCheck] at he
+      have h : e = x := List.eq_of_mem_replicate he
+      subst h; exact List.mem_cons_self
+
+theorem not_naughty : NotNaughty :=
+  Exists.intro myCheck (And.intro myCheck_spec (<span class="o">by decide</span>))</pre>
+    <p>The final <code>by decide</code> closes <code>yourNaughtyEntry &notin; myCheck uncheckedNaughtyList</code>:
+    the kernel reduces the concrete list and decides the membership false. Compile it as
+    <code>verify</code> does, and ask which axioms it rests on:</p>
+<pre class="code">$ LEAN_PATH=/challenge lean -R / sub.lean -o Submission.olean
+'not_naughty' depends on axioms: [propext, Quot.sound]       <span class="c"># both on the allow list</span>
+
+$ /challenge/verify sub.lean</pre>
+    <div class="term">The kernel accepts not_naughty. Axioms used: [propext, Quot.sound]<br>
+    <span class="ok">You have escaped the naughty list!</span><br>
+    <span class="flag">pwn.college{&hellip;}</span></div>
+  </div>
+
+  <div class="sec"><span class="no">06</span><span class="flake">&#10052;</span><h2>Root cause and fix</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>The checker is sound - it re-runs the Lean kernel on an untrusted export and allow-lists axioms,
+    so a fake proof cannot pass. The defect is one level up, in <em>what was proven</em>. Checking the
+    list was formalised as length preservation plus one-way membership containment, which is strictly
+    weaker than the intended &ldquo;reorder the same entries&rdquo;. A proof against a spec weaker than
+    your intent is a proof of the wrong thing, and here the gap is wide enough to drop entries
+    entirely.</p>
+    <h3>Fix</h3>
+    <ul>
+      <li>Require a permutation: replace rule 3 with <code>(checkList list).Perm list</code>. That fixes
+      the multiset, forbids drops and duplicates, and makes <code>NotNaughty</code> unprovable, as
+      intended.</li>
+      <li>If a permutation is too strong, at least make rule 3 two-directional
+      (<code>entry &isin; list &rarr; entry &isin; checkList list</code> as well) and forbid new
+      duplicates.</li>
+      <li>The lesson: in formal verification the specification is the hard part, not the proof. A sound
+      kernel will faithfully prove exactly what you wrote down, holes and all.</li>
+    </ul>
+  </div>
+
+  <div class="card callout warn">
+    <span class="mk">&#10054;</span>
+    <div><b>Side note.</b> Going after the checker is the long way around an unlocked door.
+    <code>Verify.lean</code> replays through the kernel and filters axioms, so <code>sorry</code>, custom
+    <code>axiom</code> declarations, and <code>native_decide</code> all fail. The export is parsed by a
+    custom <code>LeanExport.Parse</code>, but every constant it introduces is still re-type-checked by
+    <code>replay</code>. The weak spec is simply the easier and intended seam.</div>
+  </div>
+
+  <div class="foot">
+    <span><span class="flake">&#10052;</span> Formally Verifying the Naughty List &middot; <a href="index.html">Advent of Pwn 2026</a> &middot; Day 03</span>
+  </div>
+
+</div>
+</body>
+</html>
