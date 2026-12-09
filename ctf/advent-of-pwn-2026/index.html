@@ -60,14 +60,16 @@
   .progress{margin-top:18px;font:12px var(--mono);letter-spacing:1px;color:var(--muted)}
   .progress b{color:var(--green)}
 
-  .cal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin-top:30px}
+  .cal{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:30px}
   .day{position:relative;background:rgba(13,15,20,.62);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);border:1px solid var(--hair);border-radius:16px;
     padding:18px 16px;min-height:158px;display:flex;flex-direction:column;
     text-decoration:none;color:inherit;transition:border-color .15s,transform .15s,box-shadow .15s}
   .day .date{font:10px var(--mono);letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
   .day .num{font:600 42px/1 var(--serif);margin:8px 0 10px}
   .day .title{font-size:14px;font-weight:600;flex:1;line-height:1.35}
-  .day .st{margin-top:12px;font:10px var(--mono);letter-spacing:1.5px;text-transform:uppercase}
+  .day .st{margin-top:12px;font:10px var(--mono);letter-spacing:1.5px;text-transform:uppercase;
+    display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .day .st .fb{color:var(--red);font-weight:700;text-align:right;text-transform:none;text-shadow:0 0 12px rgba(229,86,91,.45)}
   .day .flake{position:absolute;top:15px;right:15px;font-size:13px;opacity:.75}
 
   .day.open{border-color:rgba(84,201,138,.32)}
@@ -94,7 +96,7 @@
   @media (max-width:520px){
     h1{font-size:42px}
     .hero{padding:32px 2px 6px}
-    .cal{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
+    .cal{grid-template-columns:repeat(2,1fr);gap:12px}
     .day .num{font-size:36px}
   }
   @media print{ body::before,.snow{display:none} body{background:#fff;color:#111} .day{background:#fff;border-color:#ccc;backdrop-filter:none} }
@@ -137,7 +139,8 @@
     { n:5,  title:"Letter to Santa", href:"day05.html", status:"Solved" },
     { n:6,  title:"No More Letters", href:"day06.html", status:"Solved" },
     { n:7,  title:"The Thousand Days of Christmas", href:"day07.html", status:"Solved" },
-    { n:8 }, { n:9 }, { n:10 }, { n:11 }, { n:12 }
+    { n:8,  title:"Krampus's Labyrinth", href:"day08.html", status:"Solved", firstBlood:true },
+    { n:9 }, { n:10 }, { n:11 }, { n:12 }
   ];
 
   function pad(n){ return n < 10 ? "0" + n : "" + n; }
@@ -156,7 +159,8 @@
       '<span class="flake">' + (open ? "❄" : "❅") + '</span>' +
       '<span class="num">' + pad(d.n) + '</span>' +
       '<span class="title">' + (d.title || "Locked") + '</span>' +
-      '<span class="st">' + (open ? (d.status || "Open") : "Coming soon") + '</span>';
+      '<span class="st">' + (open ? (d.status || "Open") : "Coming soon") +
+        (d.firstBlood ? '<span class="fb">1st 🩸</span>' : '') + '</span>';
     cal.appendChild(el);
   });
 

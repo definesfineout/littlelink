@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Krampus's Labyrinth &mdash; Advent of Pwn 2026, Day 08</title>
+<style>
+  :root{
+    --bg:#06070a;           /* near-black */
+    --panel:#0d0f14;        /* cards */
+    --panel2:#101319;       /* code */
+    --text:#e9eaee;
+    --muted:#8d94a1;
+    --hair:rgba(255,255,255,.08);
+    --red:#e5565b;          /* holly berry */
+    --green:#54c98a;        /* pine */
+    --gold:#e8c268;         /* star / north light */
+    --ice:#7fd1e6;          /* aurora */
+    --mono:"Cascadia Mono",Consolas,"SF Mono",Menlo,monospace;
+    --sans:"Segoe UI",system-ui,Roboto,Helvetica,Arial,sans-serif;
+    --serif:"Hoefler Text",Georgia,"Times New Roman",serif;
+  }
+  *{box-sizing:border-box;margin:0}
+  html{scrollbar-width:thin;scrollbar-color:rgba(132,209,230,.5) transparent}
+  body{background:var(--bg);color:var(--text);font:15px/1.65 var(--sans);
+    padding:22px 16px 48px;position:relative;overflow-x:hidden}
+  body::before{content:"";position:fixed;inset:0;z-index:-1;
+    background:
+      radial-gradient(640px 300px at 78% -8%, rgba(84,201,138,.09), transparent 70%),
+      radial-gradient(560px 320px at 10% -4%, rgba(127,209,230,.07), transparent 70%),
+      radial-gradient(1px 1px at 20% 30%, rgba(255,255,255,.6), transparent),
+      radial-gradient(1px 1px at 70% 18%, rgba(255,255,255,.45), transparent),
+      radial-gradient(1px 1px at 42% 12%, rgba(255,255,255,.5), transparent),
+      radial-gradient(1px 1px at 88% 40%, rgba(255,255,255,.4), transparent),
+      radial-gradient(1px 1px at 33% 52%, rgba(255,255,255,.35), transparent),
+      radial-gradient(1px 1px at 60% 62%, rgba(255,255,255,.3), transparent);}
+  .frame{max-width:820px;margin:0 auto}
+  .topbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;row-gap:6px;
+    font:11px var(--mono);letter-spacing:2px;text-transform:uppercase;color:var(--muted);
+    padding:0 2px 12px;border-bottom:1px solid var(--hair)}
+  .topbar .flake{color:var(--ice)}
+  .topbar .solved{color:var(--green)}
+  .hero{padding:40px 2px 8px}
+  .kicker{font:11px var(--mono);letter-spacing:3px;text-transform:uppercase;color:var(--gold);margin-bottom:14px}
+  h1{font:600 52px/1.02 var(--serif);letter-spacing:.5px}
+  h1 .glow{color:#fff;text-shadow:0 0 22px rgba(127,209,230,.45),0 0 44px rgba(84,201,138,.2)}
+  .cane{height:4px;border-radius:4px;margin:18px 0 0;max-width:230px;
+    background:repeating-linear-gradient(45deg,var(--red) 0 9px,#f3f5f7 9px 18px)}
+  .tagline{color:var(--muted);font-style:italic;margin-top:14px}
+  .meta{display:flex;gap:22px;flex-wrap:wrap;margin-top:18px;font:12px var(--mono);color:var(--muted)}
+  .meta b{color:var(--text);font-weight:600}
+  .meta .s{color:var(--gold)}
+  .card{background:var(--panel);border:1px solid var(--hair);border-radius:14px;padding:18px 20px;margin-top:16px}
+  .lead b{color:var(--gold)}
+  .sec{display:flex;align-items:baseline;gap:12px;margin:38px 0 4px}
+  .sec .no{font:700 13px var(--mono);color:var(--red)}
+  .sec .flake{color:var(--ice);font-size:12px}
+  .sec h2{font:700 13px var(--sans);letter-spacing:2.5px;text-transform:uppercase;color:var(--text)}
+  .sec .rule{flex:1;height:1px;background:var(--hair);align-self:center}
+  p{margin:10px 0}
+  h3{font:700 12px var(--sans);letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin:16px 0 4px}
+  ul{margin:8px 0 6px 20px}
+  li{margin:5px 0}
+  em{color:var(--text)}
+  code{font:12.5px var(--mono);background:rgba(127,209,230,.12);color:var(--ice);border-radius:5px;padding:1px 6px}
+  pre.code{background:var(--panel2);border:1px solid var(--hair);border-radius:10px;
+    padding:14px 16px;margin:12px 0;overflow-x:auto;font:12.5px/1.6 var(--mono);color:#dfe3e9;white-space:pre}
+  pre.code code{background:none;padding:0;color:inherit}
+  pre.code .c{color:#7c8698}            /* comment */
+  pre.code .o{color:var(--gold)}        /* highlight */
+  pre.code .g{color:var(--green)}       /* flag string */
+  pre.code .r{color:var(--red)}
+  .danger{color:var(--red)}
+  .callout{display:flex;gap:12px;align-items:flex-start}
+  .callout .mk{font-size:18px;line-height:1.3;flex:none}
+  .callout.good{border-color:rgba(84,201,138,.3)}
+  .callout.warn{border-color:rgba(229,86,91,.3)}
+  .callout b{color:var(--gold)}
+  .callout.warn b{color:var(--red)}
+  .term{background:#04050a;border:1px solid var(--hair);border-radius:10px;padding:14px 16px;margin-top:12px;
+    font:12.5px/1.75 var(--mono);color:#cdd3dc;white-space:pre-wrap;overflow-x:auto}
+  .term .flag{color:var(--green);text-shadow:0 0 14px rgba(84,201,138,.4)}
+  .term .ok{color:var(--gold)}
+  .foot{margin-top:46px;padding-top:14px;border-top:1px solid var(--hair);
+    display:flex;justify-content:space-between;flex-wrap:wrap;row-gap:6px;
+    font:10.5px var(--mono);letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+  .foot .flake{color:var(--ice)}
+  .topbar a,.foot a{color:inherit;text-decoration:none;border-bottom:1px solid transparent}
+  .topbar a:hover,.foot a:hover{color:var(--ice);border-color:rgba(127,209,230,.5)}
+  .card a{color:var(--ice);text-decoration:none;border-bottom:1px solid rgba(127,209,230,.4)}
+  .card a:hover{border-color:var(--ice)}
+  @media (max-width:520px){
+    h1{font-size:40px}
+    .meta{gap:14px}
+    .hero{padding:30px 2px 6px}
+  }
+  @media print{
+    body::before{display:none}
+    .card,.term,pre.code{background:#fff;color:#111;border-color:#ccc}
+    body{background:#fff;color:#111}
+  }
+</style>
+</head>
+<body>
+<div class="frame">
+
+  <div class="topbar">
+    <span><span class="flake">&#10052;</span> <a href="index.html">Advent of Pwn &middot; 2026</a></span>
+    <span>Day 08 &middot; <span class="solved">Solved</span></span>
+  </div>
+
+  <div class="hero">
+    <div class="kicker">CTF Writeup</div>
+    <h1><span class="glow">Krampus's Labyrinth</span></h1>
+    <div class="cane"></div>
+    <p class="tagline">Krampus hid the maze in a black box. The maze is only 16 bits wide.</p>
+    <div class="meta">
+      <span><span class="s">&#10052;</span> Class <b>reversing / xor-filter / bfs</b></span>
+      <span><span class="s">&#10052;</span> Date <b>2026-12-08</b></span>
+    </div>
+  </div>
+
+  <div class="card callout">
+    <span class="mk">&#127877;</span>
+    <div class="lead"><b>In one line.</b> A setuid-root ncurses maze reads the real <code>/flag</code>
+    when you reach the exit. Each door press is one call to a <b style="color:var(--text)">binary-fuse /
+    XOR filter</b> (<code>FUN_00160ec0</code>) that maps <code>(room, door)</code> to the next room and
+    an event code; the exit is the one door whose code is <code>4</code>. You cannot read the path out
+    of the filter, but the whole game state is a <b style="color:var(--text)">16-bit room number</b> and
+    the transition is a static, pure function. Port it to C, BFS the 65536-room graph, get a 22-key
+    path. <b style="color:var(--text)">Root cause:</b> a tiny search space hidden behind an opaque data
+    structure is not protected.</div>
+  </div>
+
+  <div class="card">
+    <p>The winning door sequence, 22 keypresses:</p>
+    <pre class="code"><span class="o">2 4 3 1 2 2 4 1 1 3 1 1 3 1 1 4 2 4 3 2 4 1</span></pre>
+  </div>
+
+  <div class="sec"><span class="no">01</span><span class="flake">&#10052;</span><h2>Environment and recon</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>A pwn.college workspace. One binary, no source:</p>
+    <pre class="code">-rwsr-xr-x 1 root root 521256 krampus      <span class="c"># setuid-root, PIE, stripped</span>
+-r-------- 1 root root     61 /flag        <span class="c"># root only</span></pre>
+    <pre class="code">$ file /challenge/krampus
+ELF 64-bit LSB pie executable, x86-64, dynamically linked, stripped
+    Arch:   amd64-64-little
+    RELRO:  Partial RELRO
+    Stack:  No canary found
+    NX:     NX enabled
+    PIE:    PIE enabled
+    needs:  libncursesw.so.6, libtinfo.so.6, libm.so.6, libc.so.6</pre>
+    <p>It links <code>ncursesw</code> (an interactive terminal game) and <code>libm</code>
+    (<code>sinf</code>/<code>cosf</code>/<code>powf</code>/<code>hypotf</code>, used only for the
+    illusion's animation). The binary is 521 KB: about 124 KB of <code>.text</code>, a 373 KB
+    <code>.rodata</code> that holds the filter tables, and a 4 MB <code>.bss</code> render buffer. It is
+    stripped, so I decompiled it with Ghidra (the dojo container ships it). The strings tell the whole
+    story:</p>
+    <pre class="code">Krampus built these rooms. Some doors are safe. Some are not.
+Every room has four doors. At every step you have to figure out which one to take. You need to get out.
+Three keys are hidden along your journey: brass, silver and gold. Each one opens some of the frosted doors.
+Never take even one step off the true path, or you fall into Krampus's illusion: a place with no exit.
+It looks exactly like the real thing. The same rooms. The same doors.
+Santa hands you the flag:
+/flag</pre>
+    <p>The flag is root-only; <code>krampus</code> is setuid-root and reads it for you when you win. The
+    only path in is to win the game.</p>
+  </div>
+
+  <div class="sec"><span class="no">02</span><span class="flake">&#10052;</span><h2>The game: rooms, doors, keys, the illusion</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>The main loop (<code>FUN_00160100</code>) checks for a TTY and a terminal at least 64 by 22, runs
+    an ncurses UI, and reads one key per frame with <code>wgetch</code>. The controls are
+    <code>1</code>-<code>4</code> to open a door, <code>Q</code> to give up (a clean <code>exit(0)</code>),
+    <code>H</code> to restart. <code>Q</code> lands next to the flag code in the binary layout, but the
+    give-up handler calls <code>exit(0)</code> and never falls through, so it is not a shortcut.</p>
+    <p>The important part is what a door press does:</p>
+    <pre class="code"><span class="c">// uVar7 is the key; subtract '1' to get a door index 0..3</span>
+uVar7 = uVar7 - 0x31;
+if (uVar7 &lt; 4) {
+    uVar3 = FUN_00160ec0(&amp;filter_0x80288, uVar7 + (uint)room_state * 4, &amp;room_state);
+    ...
+}</pre>
+    <p>So the game keeps a single <b style="color:var(--text)">room_state</b> (a 16-bit word at
+    <code>0x81850</code>, initialised to <code>0x288e</code> = 10382), and every door press is one
+    call:</p>
+    <pre class="code">FUN_00160ec0( transition_filter, door + room_state*4, &amp;room_state )</pre>
+    <p>That function returns a code and, as a side effect, overwrites <code>room_state</code> with the
+    next room. A second, identical filter at <code>0x80240</code> is queried by the room renderer
+    (<code>FUN_001616a0</code>) to decide the room name, which of the four doors exist, which are
+    frosted, and which key is here. The renderer filter is cosmetic; the <code>0x80288</code> transition
+    filter is what actually moves you.</p>
+    <p>The three keys and the frosted doors are not a separate inventory check. The door handler never
+    consults a key variable before calling the transition filter. Key possession is folded into the
+    16-bit <code>room_state</code> itself: the state after you walk through the brass-key room is a
+    different number than before, so a frosted door simply resolves differently from a state that has
+    collected its key. That matters for the solve: the full game state is the 16-bit room number and
+    nothing else.</p>
+  </div>
+
+  <div class="sec"><span class="no">03</span><span class="flake">&#10052;</span><h2>The win gate (how the flag is delivered)</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>The caller takes only the <b style="color:var(--text)">low 16 bits</b> of the filter's return
+    (<code>movzx eax, ax</code>) and dispatches:</p>
+    <pre class="code">uVar3 = FUN_00160ec0(filter, door + room_state*4, &amp;room_state) &amp; 0xffff;
+if (uVar3 == 0)      <span class="c">// normal step: room_state already updated, render next room</span>
+    ...advance...
+else if (uVar3 == 4) <span class="c">// the exit</span>
+    goto read_flag;
+else if (uVar3 &lt;= 3) <span class="c">// 1,2,3: a key-found / frosted-door event, stay and animate</span>
+    ...
+else                 <span class="c">// 5..0xFFFF</span>
+    abort();         <span class="c">// off the map</span></pre>
+    <p><code>read_flag</code> is the only code that touches the secret:</p>
+    <pre class="code">read_flag:
+    f = fopen("/flag", "r");
+    getline(&amp;line, &amp;n, f); fclose(f);
+    line[strcspn(line, "\r\n")] = 0;
+    ...
+    printf("Santa hands you the flag:\n%s\n", line);
+    exit(0);</pre>
+    <p>So winning is exactly one thing: make <code>FUN_00160ec0</code> return a value whose low 16 bits
+    equal <b style="color:var(--text)">4</b>. That happens only at the true exit door of the true final
+    room.</p>
+  </div>
+
+  <div class="sec"><span class="no">04</span><span class="flake">&#10052;</span><h2>The black box: a binary-fuse filter as the maze</h2><span class="rule"></span></div>
+  <div class="card">
+    <p><code>FUN_00160ec0</code> is 524 bytes of hashing. It is a <b style="color:var(--text)">binary-fuse
+    / XOR filter</b>: a probabilistic key-value structure. Its 0x48-byte descriptor (at <code>0x80288</code>,
+    inside RELRO so it is static and the same for every player) holds a pointer to a 10894-entry,
+    16-byte-per-entry table in <code>.rodata</code>, a few 64-bit mixing constants, a set of fingerprint
+    bytes, and a segment count. Given a key <code>param_2 = door + room_state*4</code>, it walks a fixed
+    sequence of table segments, mixes each with a MurmurHash-style finalizer, and compares a fingerprint
+    byte of the mixed value against the stored fingerprints:</p>
+    <pre class="code">uint FUN_00160ec0(filter *P, int key, ushort *state) {
+    ...
+    uVar13 = P-&gt;seed32;          <span class="c">// 0xd16b67e2</span>
+    uVar12 = P-&gt;seed16;          <span class="c">// 0x222e</span>
+    for (;;) {
+        idx  = uVar12 &amp; 0xffff;  if (P-&gt;n &lt;= idx) abort();
+        uVar16 = (uVar13 &amp; 0xffffffff) * P-&gt;c4;
+        uVar12 = (idx + P-&gt;c2) ^ uVar16;
+        uVar13 = ((uVar12 &gt;&gt; 30) ^ uVar12) * P-&gt;c3;
+        uVar13 = (uVar13 &gt;&gt; 27) ^ P-&gt;table[idx].a ^ uVar13;
+        fp = (char)uVar13;
+        if (fp == P-&gt;fp_xor) return (uVar13&gt;&gt;16) ^ (uVar13&gt;&gt;32);   <span class="c">// event code A</span>
+        if (fp == P-&gt;fp_add) return (uVar13&gt;&gt;16) + (uVar13&gt;&gt;32);   <span class="c">// event code B</span>
+        if (fp == P-&gt;fp_next) {                                    <span class="c">// writes the next room</span>
+            *state = (ushort)(uVar13 &gt;&gt; 16);
+            ... re-mix with P-&gt;table[idx].b ...
+        } else {
+            ... select bits of a key-derived value, pick a branch, re-mix ...
+        }
+    }
+}</pre>
+    <p>Two things make it opaque, and both are the point of the black-box framing:</p>
+    <ul>
+      <li>The next room is <b style="color:var(--text)">stored</b> in the table and retrieved by a
+      fingerprint match, not computed from the input by anything you can invert. You cannot read the
+      maze graph out of the filter.</li>
+      <li>A wrong <code>(room, door)</code> is usually still a member (the author inserted every door of
+      every reachable room), so a wrong step does not crash; it returns code 0 and moves you to some
+      other real room. That is the illusion: it looks exactly like the real thing because it is made of
+      the same machinery, it just never reaches a room with a code-4 door.</li>
+    </ul>
+    <p>The high bits of the return are noise that the caller throws away (<code>movzx ax</code>); only
+    the low 16 bits are the event code. I confirmed my reading by calling the real function under gdb
+    for the four start doors, which all return low-16 code 0.</p>
+  </div>
+
+  <div class="sec"><span class="no">05</span><span class="flake">&#10052;</span><h2>The solve: port the oracle and BFS the state graph</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>The maze is a deterministic finite-state machine on a 16-bit value, and the transition function
+    is pure and static. That is a 65536-node graph. I do not need to understand the filter's semantics,
+    only to evaluate it, so I treated the binary as the oracle.</p>
+    <p>First I dumped the static filter data from a live process with gdb. The binary is a PIE and its
+    load base is randomised even under <code>disable-randomization</code>, so I broke at the first
+    <code>isatty</code> call (by then the loader has applied RELRO and the descriptor pointers are
+    resolved), recovered the base from the return address on the stack, and dumped the <code>0x80288</code>
+    descriptor plus the table it points at:</p>
+    <pre class="code">BASE = &lt;runtime base&gt;
+transition filter @0x80288:  table=10894 entries x 16 bytes, n=0x2a8e,
+    seeds 0x222e / 0xd16b67e2, segment count 18, fingerprints d8 d1 66 72 8e 0f 1f
+room_state initial = 10382 (0x288e)</pre>
+    <p>Then I ported <code>FUN_00160ec0</code> to C verbatim from the decompilation, loaded the
+    descriptor and table, and ran a breadth-first search. The only subtlety is the caller's 16-bit mask:
+    an edge exists when <code>code &amp; 0xffff</code> is 0..3 and the filter wrote a new room; a win is
+    <code>code &amp; 0xffff == 4</code>; anything larger is an <code>abort()</code> and is treated as no
+    edge.</p>
+    <pre class="code"><span class="c">// per (room, door): evaluate the ported oracle, then classify by the low 16 bits</span>
+unsigned raw = oracle(door + (int)s * 4, &amp;ns, &amp;wrote, &amp;aborted);
+if (aborted) continue;                 <span class="c">// off the map</span>
+unsigned code = raw &amp; 0xffff;
+if (code == 4) { win_state = s; win_door = door; break; }  <span class="c">// the exit</span>
+if (code &gt; 4) continue;                <span class="c">// would abort() in the game</span>
+if (wrote &amp;&amp; ns != s) add_edge(s, door, ns);               <span class="c">// a real step</span></pre>
+    <p>BFS from room 10382 finds the exit in <b style="color:var(--text)">22 moves</b>:</p>
+    <pre class="code">start=10382 n=10894
+WIN win_state=50098 win_door=1  moves=22
+DOORS = 2431224113113114243241</pre>
+    <p>The complete solver, the full oracle port plus the BFS (queue, visited set, parent tracking and
+    a replay check), is in <a href="day08.solve.c">day08.solve.c</a>. The two static dumps it reads
+    (<code>s288.bin</code>, <code>t288.bin</code>) are regenerated from the binary as described above,
+    not included here.</p>
+    <p>I verified the whole path against the real function (not just my port) by calling
+    <code>FUN_00160ec0</code> 22 times under gdb, following the sequence. Every step returns low-16 code
+    0 and the room numbers match my BFS exactly, and the final key returns code 4:</p>
+    <pre class="code">step  1: state=10382 key=2 code16=0 -&gt; 46017
+step  2: state=46017 key=4 code16=0 -&gt; 37633
+...
+step 21: state=47060 key=4 code16=0 -&gt; 50098
+step 22: state=50098 key=1 code16=4 -&gt; <span class="o">WIN</span></pre>
+  </div>
+
+  <div class="sec"><span class="no">06</span><span class="flake">&#10052;</span><h2>Playing the solution</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>The real win has to happen in the real setuid process so it reads the real <code>/flag</code>.
+    The game is ncurses and needs a TTY at least 64 by 22; <code>S</code> pages past the intro and
+    outro screens and <code>1</code>-<code>4</code> open the doors. The solve is only 22 keypresses,
+    so there is nothing worth automating: I just played the door sequence from the BFS into the game
+    by hand, one key per room.</p>
+    <p>Each correct door advances a room, and the final door opens the exit. The game runs the win
+    animation and hands over the flag, showing it both on the ncurses screen in-game and on the
+    command line as the program exits:</p>
+    <div class="term">Santa hands you the flag:<br>
+<span class="flag">pwn.college{&hellip;}</span></div>
+  </div>
+
+  <div class="sec"><span class="no">07</span><span class="flake">&#10052;</span><h2>Why it worked (root cause)</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>The maze is hidden behind a data structure chosen so you cannot read the path out of it. A
+    binary-fuse filter stores <code>key -&gt; value</code> with no way to list its keys or invert a
+    lookup, so staring at the 373 KB of table bytes tells you nothing about which doors are correct.
+    That is real obfuscation of the <em>data</em>.</p>
+    <p>It protects nothing, because the <em>search space</em> is tiny and the <em>oracle</em> is free.
+    The entire game state is a 16-bit room number, the transition is a pure function with no hidden
+    inputs (the time seeding only drives the animation), and that function is compiled into a binary I
+    can call as often as I like. Any structure with a 65536-state graph and a callable step function is
+    solved by brute enumeration in milliseconds, whatever the per-step lookup looks like. Hiding a small
+    graph behind an opaque encoding does not make it large.</p>
+  </div>
+
+  <div class="sec"><span class="no">08</span><span class="flake">&#10052;</span><h2>How to fix it</h2><span class="rule"></span></div>
+  <div class="card">
+    <ul>
+      <li><b style="color:var(--text)">Do not ship the solver with the puzzle.</b> The transition
+      function and all its data are in a world-readable binary, so the maze is fully specified to the
+      attacker. If the maze must be secret, it has to live somewhere the player cannot evaluate offline,
+      a rate-limited remote server for instance, not as a static table plus a pure function.</li>
+      <li><b style="color:var(--text)">A tiny state space cannot be protected by obfuscation.</b> 16 bits
+      is 65536 states; even a blind black-box walk that only observes whether a door crashed enumerates
+      it quickly. If search resistance is the goal, the state has to be large and the transition has to
+      depend on a secret the attacker does not hold.</li>
+      <li><b style="color:var(--text)">Gate the secret on something other than a reachable program
+      state.</b> The flag is read whenever a single 16-bit value reaches one number. Anything that drives
+      that value to the target, by play or by direct state corruption, wins. Authorise the read out of
+      band instead.</li>
+      <li>The narrative defence (one wrong step and you are lost forever) is a UX deterrent, not a
+      security control. The illusion is just more reachable states; it has no bearing on an offline
+      search that only cares about the one state with a code-4 door.</li>
+    </ul>
+  </div>
+
+  <div class="sec"><span class="no">09</span><span class="flake">&#10052;</span><h2>Alternatives considered</h2><span class="rule"></span></div>
+  <div class="card callout warn">
+    <span class="mk">&#10054;</span>
+    <div>
+      <p><b>Memory corruption.</b> No canary, but the only input is single keypresses through
+      <code>wgetch</code>, and the only buffer work (copying the flag into a stack scratch for the
+      earned-your-present string) is on the win path and bounded by <code>getline</code>/<code>snprintf</code>.
+      There is no overflow to reach the flag faster than just winning.</p>
+      <p><b>Invert the hash to recover the path.</b> <code>FUN_00160ec0</code> is a retrieval filter, not
+      an invertible 16-bit hash, so there is no colliding-input lookup that yields the maze graph.
+      Enumerating the state space with the function as an oracle sidesteps the need to invert
+      anything.</p>
+      <p><b>Play it honestly.</b> The room descriptions are flavour, not clues; nothing on screen tells
+      you the correct door, and a wrong step is indistinguishable from a right one until you have walked
+      a dead branch to its (nonexistent) end. The reverse-and-BFS is the realistic path.</p>
+    </div>
+  </div>
+
+  <div class="foot">
+    <span><span class="flake">&#10052;</span> Krampus's Labyrinth &middot; <a href="index.html">Advent of Pwn 2026</a> &middot; Day 08</span>
+  </div>
+
+</div>
+</body>
+</html>
