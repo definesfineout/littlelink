@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GiftFS &mdash; Advent of Pwn 2026, Day 11</title>
+<style>
+  :root{
+    --bg:#06070a;           /* near-black */
+    --panel:#0d0f14;        /* cards */
+    --panel2:#101319;       /* code */
+    --text:#e9eaee;
+    --muted:#8d94a1;
+    --hair:rgba(255,255,255,.08);
+    --red:#e5565b;          /* holly berry */
+    --green:#54c98a;        /* pine */
+    --gold:#e8c268;         /* star / north light */
+    --ice:#7fd1e6;          /* aurora */
+    --mono:"Cascadia Mono",Consolas,"SF Mono",Menlo,monospace;
+    --sans:"Segoe UI",system-ui,Roboto,Helvetica,Arial,sans-serif;
+    --serif:"Hoefler Text",Georgia,"Times New Roman",serif;
+  }
+  *{box-sizing:border-box;margin:0}
+  html{scrollbar-width:thin;scrollbar-color:rgba(132,209,230,.5) transparent}
+  body{background:var(--bg);color:var(--text);font:15px/1.65 var(--sans);
+    padding:22px 16px 48px;position:relative;overflow-x:hidden}
+  body::before{content:"";position:fixed;inset:0;z-index:-1;
+    background:
+      radial-gradient(640px 300px at 78% -8%, rgba(84,201,138,.09), transparent 70%),
+      radial-gradient(560px 320px at 10% -4%, rgba(127,209,230,.07), transparent 70%),
+      radial-gradient(1px 1px at 20% 30%, rgba(255,255,255,.6), transparent),
+      radial-gradient(1px 1px at 70% 18%, rgba(255,255,255,.45), transparent),
+      radial-gradient(1px 1px at 42% 12%, rgba(255,255,255,.5), transparent),
+      radial-gradient(1px 1px at 88% 40%, rgba(255,255,255,.4), transparent),
+      radial-gradient(1px 1px at 33% 52%, rgba(255,255,255,.35), transparent),
+      radial-gradient(1px 1px at 60% 62%, rgba(255,255,255,.3), transparent);}
+  .frame{max-width:820px;margin:0 auto}
+  .topbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;row-gap:6px;
+    font:11px var(--mono);letter-spacing:2px;text-transform:uppercase;color:var(--muted);
+    padding:0 2px 12px;border-bottom:1px solid var(--hair)}
+  .topbar .flake{color:var(--ice)}
+  .topbar .solved{color:var(--green)}
+  .hero{padding:40px 2px 8px}
+  .kicker{font:11px var(--mono);letter-spacing:3px;text-transform:uppercase;color:var(--gold);margin-bottom:14px}
+  h1{font:600 52px/1.02 var(--serif);letter-spacing:.5px}
+  h1 .glow{color:#fff;text-shadow:0 0 22px rgba(127,209,230,.45),0 0 44px rgba(84,201,138,.2)}
+  .cane{height:4px;border-radius:4px;margin:18px 0 0;max-width:230px;
+    background:repeating-linear-gradient(45deg,var(--red) 0 9px,#f3f5f7 9px 18px)}
+  .tagline{color:var(--muted);font-style:italic;margin-top:14px}
+  .meta{display:flex;gap:22px;flex-wrap:wrap;margin-top:18px;font:12px var(--mono);color:var(--muted)}
+  .meta b{color:var(--text);font-weight:600}
+  .meta .s{color:var(--gold)}
+  .card{background:var(--panel);border:1px solid var(--hair);border-radius:14px;padding:18px 20px;margin-top:16px}
+  .lead b{color:var(--gold)}
+  .sec{display:flex;align-items:baseline;gap:12px;margin:38px 0 4px}
+  .sec .no{font:700 13px var(--mono);color:var(--red)}
+  .sec .flake{color:var(--ice);font-size:12px}
+  .sec h2{font:700 13px var(--sans);letter-spacing:2.5px;text-transform:uppercase;color:var(--text)}
+  .sec .rule{flex:1;height:1px;background:var(--hair);align-self:center}
+  p{margin:10px 0}
+  h3{font:700 12px var(--sans);letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin:16px 0 4px}
+  ul{margin:8px 0 6px 20px}
+  li{margin:5px 0}
+  em{color:var(--text)}
+  code{font:12.5px var(--mono);background:rgba(127,209,230,.12);color:var(--ice);border-radius:5px;padding:1px 6px}
+  pre.code{background:var(--panel2);border:1px solid var(--hair);border-radius:10px;
+    padding:14px 16px;margin:12px 0;overflow-x:auto;font:12.5px/1.6 var(--mono);color:#dfe3e9;white-space:pre}
+  pre.code code{background:none;padding:0;color:inherit}
+  pre.code .c{color:#7c8698}            /* comment */
+  pre.code .o{color:var(--gold)}        /* highlight */
+  pre.code .g{color:var(--green)}       /* flag string */
+  pre.code .r{color:var(--red)}
+  .danger{color:var(--red)}
+  .callout{display:flex;gap:12px;align-items:flex-start}
+  .callout .mk{font-size:18px;line-height:1.3;flex:none}
+  .callout.good{border-color:rgba(84,201,138,.3)}
+  .callout.warn{border-color:rgba(229,86,91,.3)}
+  .callout b{color:var(--gold)}
+  .callout.warn b{color:var(--red)}
+  .term{background:#04050a;border:1px solid var(--hair);border-radius:10px;padding:14px 16px;margin-top:12px;
+    font:12.5px/1.75 var(--mono);color:#cdd3dc;white-space:pre-wrap;overflow-x:auto}
+  .term .flag{color:var(--green);text-shadow:0 0 14px rgba(84,201,138,.4)}
+  .term .ok{color:var(--gold)}
+  .foot{margin-top:46px;padding-top:14px;border-top:1px solid var(--hair);
+    display:flex;justify-content:space-between;flex-wrap:wrap;row-gap:6px;
+    font:10.5px var(--mono);letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+  .foot .flake{color:var(--ice)}
+  .topbar a,.foot a{color:inherit;text-decoration:none;border-bottom:1px solid transparent}
+  .topbar a:hover,.foot a:hover{color:var(--ice);border-color:rgba(127,209,230,.5)}
+  .card a{color:var(--ice);text-decoration:none;border-bottom:1px solid rgba(127,209,230,.4)}
+  .card a:hover{border-color:var(--ice)}
+  @media (max-width:520px){
+    h1{font-size:40px}
+    .meta{gap:14px}
+    .hero{padding:30px 2px 6px}
+  }
+  @media print{
+    body::before{display:none}
+    .card,.term,pre.code{background:#fff;color:#111;border-color:#ccc}
+    body{background:#fff;color:#111}
+  }
+</style>
+</head>
+<body>
+<div class="frame">
+
+  <div class="topbar">
+    <span><span class="flake">&#10052;</span> <a href="index.html">Advent of Pwn &middot; 2026</a></span>
+    <span>Day 11 &middot; <span class="solved">Solved</span></span>
+  </div>
+
+  <div class="hero">
+    <div class="kicker">CTF Writeup</div>
+    <h1><span class="glow">GiftFS</span></h1>
+    <div class="cane"></div>
+    <p class="tagline">Santa won't sign a gift addressed to you, so multiply a sleighful of the ones he will.</p>
+    <div class="meta">
+      <span><span class="s">&#10052;</span> Class <b>textbook RSA homomorphic forgery (Desmedt-Odlyzko)</b></span>
+      <span><span class="s">&#10052;</span> Date <b>2026-12-11</b></span>
+    </div>
+  </div>
+
+  <div class="card callout">
+    <span class="mk">&#127873;</span>
+    <div class="lead"><b>In one line.</b> A FUSE filesystem holds the flag in a wrapped gift addressed to
+    root; to read it we need it <b style="color:var(--text)">owned by us, wrapped, and validly
+    signed</b>. We can re-own and unwrap it, but the server signs the
+    64-bit <code>gift_id</code> of any gift addressed to <em>someone else</em> and refuses only ours.
+    The signatures are <b style="color:var(--text)">textbook RSA</b> (<code>id<sup>d</sup> mod N</code>,
+    no padding), which is multiplicative, so we forge the one signature we need by
+    <b style="color:var(--text)">multiplying a sleighful of signatures we are allowed to get</b>
+    (Desmedt-Odlyzko). <b style="color:var(--text)">Root cause:</b> textbook RSA over a short,
+    structure-free representative is existentially forgeable, and the policy tried to stop it with a
+    deny list instead of a non-forgeable scheme.</div>
+  </div>
+
+  <div class="sec"><span class="no">01</span><span class="flake">&#10052;</span><h2>Environment and recon</h2><span class="rule"></span></div>
+  <div class="card">
+    <p><code>/challenge</code> is a Python FUSE server, not a shell binary:</p>
+    <pre class="code">/challenge/giftfs.py       <span class="c">the FUSE filesystem (the whole challenge)</span>
+/challenge/gifts/          <span class="c">the mountpoint; gifts appear here as files</span>
+/challenge/gifts/flag      <span class="c">the target: a wrapped gift addressed to root (uid 0), mode 0400</span>
+/flag                      <span class="c">root-only; its bytes are the data of the "flag" gift</span></pre>
+    <p>We are uid <code>1000</code> (<code>ubuntu</code>). The server runs as root (it reads
+    <code>/flag</code> at startup and signs with a freshly generated 2048-bit RSA key). The mount uses
+    <code>allow_other</code> and, crucially, <b style="color:var(--text)">discards
+    <code>default_permissions</code></b>, so the kernel does no mode checks: every access decision is the
+    filesystem's own code. FUSE sets <code>ATTR_FORCE</code> on <code>setattr</code> when
+    <code>default_permissions</code> is off, so the kernel also skips the "you must own a file to
+    chmod/chown it" check and forwards the request to the daemon, which has no owner check of its own on
+    those operations.</p>
+    <p>A gift:</p>
+    <pre class="code">@dataclass
+class Gift:
+    inode: int
+    name: bytes
+    recipient: int        <span class="c"># a uid; the flag gift's is 0 (root)</span>
+    data: bytes = b""
+    signature: int | None = None
+    wrapped: bool = False</pre>
+    <p>The key constants and the identifier / signature primitives:</p>
+    <pre class="code">PUBLIC_EXPONENT = 65537          <span class="c"># e</span>
+RSA_BITS = 2048                  <span class="c"># N = p*q, 2048 bits</span>
+UNWRAPPED_MODE = 0o222           <span class="c"># writable by anyone</span>
+WRAPPED_MODE = 0o400             <span class="c"># readable only by recipient</span>
+
+def gift_id(contents, recipient, label):
+    record = (f"{sha256(contents).hexdigest()}\n{recipient}\n{label.decode()}\n").encode()
+    return int.from_bytes(sha256(record).digest()[:8], "big")   <span class="c"># 64-bit</span>
+
+def valid_signature(identifier, signature, modulus):
+    return (identifier &gt;= 2 and signature is not None
+            and 0 &lt;= signature &lt; modulus
+            and pow(signature, PUBLIC_EXPONENT, modulus) == identifier)</pre>
+    <p>The modulus <code>N</code> and exponent <code>e</code> are published as extended attributes on the
+    mount root, and every gift exposes its own <code>gift_id</code> and <code>signature</code>:</p>
+    <pre class="code">getxattr(/challenge/gifts, "user.giftfs.N")   <span class="c">-&gt; N</span>
+getxattr(/challenge/gifts, "user.giftfs.e")   <span class="c">-&gt; 65537</span>
+getxattr(/challenge/gifts/&lt;g&gt;, "user.giftfs.gift_id")    <span class="c">-&gt; 16 hex digits</span>
+getxattr(/challenge/gifts/&lt;g&gt;, "user.giftfs.signature")  <span class="c">-&gt; decimal signature</span></pre>
+  </div>
+
+  <div class="sec"><span class="no">02</span><span class="flake">&#10052;</span><h2>The access-control policy</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>Reading a gift (<code>open</code> for <code>O_RDONLY</code>, then <code>read</code>) requires all
+    three of:</p>
+    <pre class="code">gift.wrapped and ctx.uid == gift.recipient and valid_signature(id, gift.signature, N)</pre>
+    <p>Writing requires only that the gift is <b style="color:var(--text)">unwrapped</b>. Creating a gift
+    makes it unwrapped with <code>recipient = ctx.uid</code> (so a gift we create is addressed to us).
+    Wrapping and owning are controlled by <code>setattr</code>:</p>
+    <ul>
+      <li><b style="color:var(--text)">Unwrap</b> (<code>chmod 0222</code>): no owner check. Any gift,
+      including the flag gift, can be unwrapped. The signature is kept.</li>
+      <li><b style="color:var(--text)">Chown</b> (to uid <code>0</code> or <code>1000</code> only) and
+      <b style="color:var(--text)">truncate</b>: allowed only while the gift is
+      <b style="color:var(--text)">unwrapped</b> (<code>EPERM</code> otherwise).</li>
+      <li><b style="color:var(--text)">Wrap</b> (<code>chmod 0400</code>): the server recomputes the
+      identifier and, if the gift does not already carry a valid signature, <b style="color:var(--text)">signs it</b>.</li>
+    </ul>
+    <pre class="code">if mode == WRAPPED_MODE:
+    identifier = gift_id(contents, recipient, gift.name)
+    if not valid_signature(identifier, signature, self.modulus):
+        if recipient == ctx.uid:          <span class="c"># "Santa won't sign a gift addressed to you"</span>
+            raise FUSEError(errno.EPERM)
+        if identifier &lt; 2:
+            raise FUSEError(errno.EINVAL)
+        signature = pow(identifier, self.private_exponent, self.modulus)   <span class="c"># the ORACLE</span></pre>
+    <p>Two more levers matter. <code>setxattr</code> lets us set an <b style="color:var(--text)">arbitrary</b>
+    signature on an unwrapped gift:</p>
+    <pre class="code">async def setxattr(self, inode, name, value, ctx):
+    ...
+    if gift.wrapped: raise FUSEError(errno.EPERM)
+    gift.signature = int(value)      <span class="c"># any decimal, up to len(str(N)) digits</span></pre>
+    <p>And wrapping with a signature that is <b style="color:var(--text)">already valid</b> skips the
+    signing branch entirely, so it never reaches the <code>recipient == ctx.uid</code> check. This leaves a
+    hole that our forged signature can walk through.</p>
+  </div>
+
+  <div class="sec"><span class="no">03</span><span class="flake">&#10052;</span><h2>Why you cannot just take it</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>The flag gift is <code>(recipient = 0, wrapped, validly signed)</code>. We are uid <code>1000</code>,
+    so <code>read</code> denies us (<code>gift.recipient != uid</code>). The obvious moves and why each
+    stops:</p>
+    <ul>
+      <li><b style="color:var(--text)">Chown the flag gift to ourselves and read it.</b> Chown needs the
+      gift unwrapped; unwrapped gifts are not readable. To read it we must wrap it again, and wrapping
+      recomputes the identifier for <code>recipient = 1000</code> and demands a valid signature for
+      <em>that</em> identifier. The server will not sign it, because now <code>recipient == ctx.uid</code>.
+      <code>EPERM</code>.</li>
+      <li><b style="color:var(--text)">Keep the original signature.</b> It is for
+      <code>gift_id(flag, 0, "flag")</code>. Once we chown to <code>1000</code> the identifier changes, so
+      the old signature is invalid.</li>
+      <li><b style="color:var(--text)">Ask the oracle to sign our identifier.</b> It signs only gifts
+      addressed to someone else. The exact value we need, <code>gift_id(flag, 1000, name)</code>, is the
+      one value it refuses.</li>
+    </ul>
+    <p>So the only path is to <b style="color:var(--text)">forge</b> a signature for a recipient-<code>1000</code>
+    identifier of the flag gift. We get to choose the label (and read the resulting identifier from the
+    xattr), so we can pick which identifier to forge.</p>
+  </div>
+
+  <div class="sec"><span class="no">04</span><span class="flake">&#10052;</span><h2>Textbook RSA is homomorphic, and 64 bits is smooth</h2><span class="rule"></span></div>
+  <div class="card">
+    <p>The signature is <code>s = id<sup>d</sup> mod N</code> with no padding and no full-domain hash: the
+    signed object is the raw 64-bit <code>gift_id</code>. Textbook RSA is a homomorphism of the
+    multiplicative group:</p>
+    <pre class="code">sign(a) * sign(b) mod N = a^d * b^d mod N = (a*b)^d mod N = sign(a*b mod N)</pre>
+    <p>Because every identifier is below <code>N</code> (64 bits vs 2048), products of a handful of them do
+    not wrap, so the homomorphism holds over the integers: if <code>id = prod p_i^k_i</code> then
+    <code>sign(id) = prod sign(p_i)^k_i</code>. This is the setting for a
+    <b style="color:var(--text)">Desmedt-Odlyzko existential forgery</b>:</p>
+    <ul>
+      <li>Choose a factor base of the primes up to <code>B</code>. Here <code>B = 1024</code>, giving
+      <code>L = 172</code> primes.</li>
+      <li>Collect <code>L</code>-plus "relations": identifiers the oracle will sign that are
+      <code>B</code>-smooth. Each relation <code>H_j</code> gives an exponent vector <code>v_j</code> and a
+      known signature <code>s_j = sign(H_j)</code>.</li>
+      <li>To sign a target <code>T'</code> that is itself <code>B</code>-smooth with vector <code>t</code>,
+      find <b style="color:var(--text)">integer</b> coefficients <code>a_j</code> with
+      <code>sum a_j v_j = t</code>. Then <code>prod H_j^a_j = prod p_i^t_i = T'</code> exactly, so
+      <code>sign(T') = prod s_j^a_j mod N</code>.</li>
+    </ul>
+    <p>The reason this is cheap: <code>gift_id</code> is a pure function of
+    <code>(data, recipient, label)</code> using only SHA-256, so
+    <b style="color:var(--text)">smoothness testing is free, offline</b>. We spend an oracle call only on
+    identifiers that are already smooth. A 64-bit value is <code>1024</code>-smooth with probability about
+    <code>7e-6</code>, so finding 172-plus smooth relations means factoring tens of millions of candidates
+    locally (seconds across many cores) and asking the server for only 231 signatures.</p>
+  </div>
+
+  <div class="sec"><span class="no">05</span><span class="flake">&#10052;</span><h2>The exploit, step by step</h2><span class="rule"></span></div>
+  <div class="card">
+    <p><b style="color:var(--gold)">Read the public key.</b> <code>N</code> (2048-bit) and
+    <code>e = 65537</code> from the mount-root xattrs.</p>
+    <p><b style="color:var(--gold)">Collect the sleighful (the signing oracle).</b> For a name
+    <code>r</code>, create <code>/challenge/gifts/r</code> (recipient becomes <code>1000</code>), chown it
+    to <code>0</code>, and <code>chmod 0400</code>. Now it is addressed to root and unsigned, so the server
+    signs it and we read <code>sign(gift_id(b"", 0, "r"))</code> from the xattr. Locally we enumerate
+    names, compute <code>gift_id(b"", 0, name)</code>, keep the <code>1024</code>-smooth ones, and sign
+    only those. Result: 231 relations <code>(H_j, v_j, s_j)</code>.</p>
+    <p><b style="color:var(--gold)">Find a smooth target.</b> The flag's identifier for us is
+    <code>gift_id(flag, 1000, label)</code>. We cannot compute it (the flag bytes are secret) but the
+    filesystem tells us: unwrap the flag gift (<code>chmod 0222</code>, no owner check), chown it to
+    <code>1000</code>, then rename it through labels <code>T0, T1, ...</code>, reading the
+    <code>gift_id</code> xattr after each rename. Renaming is cheap (about 1500/s), and smooth targets
+    appear at the same <code>7e-6</code> rate. Label <b style="color:var(--text)">T64427</b> gave a smooth
+    identifier <code>T' = 0x00134deb9748ed2c</code>.</p>
+    <p><b style="color:var(--gold)">Solve for the combination.</b> With the 172-dimensional exponent
+    vectors of the relations and the target, solve <code>sum a_j v_j = t</code> over the integers (an exact
+    integer row-reduction, applying the transform to a vector so the enormous coefficients never
+    materialize as a matrix).</p>
+    <p><b style="color:var(--gold)">Forge and verify, offline.</b>
+    <code>sig = prod s_j^a_j mod N</code>, then check <code>pow(sig, e, N) == T'</code>:</p>
+    <div class="term">FORGE verify sig^e == target gid : <span class="ok">True</span></div>
+    <p><b style="color:var(--gold)">Install and read.</b> The flag gift is unwrapped and named
+    <code>T64427</code>. <code>setxattr</code> the forged signature onto it, then <code>chmod 0400</code>.
+    The wrap path sees a signature that is already valid, so it skips signing and never hits the
+    <code>recipient == ctx.uid</code> refusal. The gift is now
+    <code>(recipient = 1000, wrapped, validly signed)</code>, and we are <code>1000</code>:</p>
+    <div class="term">target gid 00134deb9748ed2c
+wrapped mode 0o400 uid 1000
+FLAG&gt;&gt;&gt;<span class="flag">pwn.college{&hellip;}</span>&lt;&lt;&lt;</div>
+  </div>
+
+  <div class="sec"><span class="no">06</span><span class="flake">&#10052;</span><h2>The run (numbers)</h2><span class="rule"></span></div>
+  <div class="card">
+    <pre class="code">N              2048-bit RSA modulus, e = 65537
+factor base    primes &lt;= 1024          <span class="c">(L = 172)</span>
+relations      231 smooth signed identifiers (the "sleighful")
+target         label T64427, gift_id = <span class="o">0x00134deb9748ed2c</span>  (1024-smooth)
+forged sig     616 decimal digits, verifies sig^e == target mod N
+oracle calls   231 signatures (+ ~300k cheap renames to find the smooth target)</pre>
+    <p>Heavy work (smoothness search over tens of millions of candidates, the integer linear algebra) ran
+    locally. The container was used only as the signing oracle, for the rename-based identifier readout,
+    and for the final wrap-and-read, keeping its shared CPU out of the hot loop.</p>
+  </div>
+
+  <div class="sec"><span class="no">07</span><span class="flake">&#10052;</span><h2>Why it worked (root cause)</h2><span class="rule"></span></div>
+  <div class="card">
+    <ul>
+      <li><b style="color:var(--text)">Textbook RSA signs a raw short value.</b> No padding, no
+      full-domain hash: the signed object is a 64-bit integer, and the signing map is a multiplicative
+      homomorphism on small integers, exactly what existential forgery needs.</li>
+      <li><b style="color:var(--text)">Short identifiers are smooth.</b> At 64 bits a basis of smooth,
+      signable values is cheap to assemble, and the target can be nudged (by relabeling) until it, too, is
+      smooth. The hash being a pure, offline-computable function made the search free of oracle calls
+      except for the final signatures.</li>
+      <li><b style="color:var(--text)">The policy deny-listed one value instead of preventing forgery.</b>
+      The only guard against signing the flag's identifier is <code>if recipient == ctx.uid: raise</code>.
+      It refuses that one number, but the homomorphism builds its signature from other numbers the server
+      happily signs.</li>
+      <li><b style="color:var(--text)">A non-owner could re-own and unwrap the gift.</b> With
+      <code>default_permissions</code> off and no owner check in <code>setattr</code>, uid <code>1000</code>
+      could unwrap and chown the root-owned flag gift, which let us both read the target identifier and
+      install the forged signature.</li>
+    </ul>
+  </div>
+
+  <div class="sec"><span class="no">08</span><span class="flake">&#10052;</span><h2>How to fix it</h2><span class="rule"></span></div>
+  <div class="card">
+    <ul>
+      <li><b style="color:var(--text)">Never sign a raw short hash with textbook RSA.</b> Use RSA-PSS, or
+      at least a full-domain hash mapping the message across the whole modulus. A full-width,
+      collision-resistant representative is not smooth and cannot be written as a product of signed
+      values.</li>
+      <li><b style="color:var(--text)">Bind everything into the signed representative.</b> Cover the
+      recipient and the content through one full-domain hash, so there is no separate 64-bit identifier to
+      attack and no way to relabel the target into a smoother one.</li>
+      <li><b style="color:var(--text)">Do not defend a forgeable primitive with a deny list.</b> "Refuse to
+      sign the recipient's own identifier" cannot help when signatures multiply.</li>
+      <li><b style="color:var(--text)">Enforce ownership in the filesystem.</b> With
+      <code>default_permissions</code> discarded, <code>setattr</code> must check that the caller owns the
+      gift (or is root) before allowing unwrap, chown, or truncate.</li>
+    </ul>
+  </div>
+
+  <div class="sec"><span class="no">09</span><span class="flake">&#10052;</span><h2>Alternatives considered</h2><span class="rule"></span></div>
+  <div class="card callout warn">
+    <span class="mk">&#10054;</span>
+    <div>
+      <p><b>Factor <code>N</code> or recover <code>d</code>.</b> A fresh 2048-bit key; not happening, and
+      the forgery needs neither.</p>
+      <p><b>Brute-force a signature.</b> <code>valid_signature</code> needs <code>sig^e == id mod N</code>
+      exactly; the chance of a random <code>sig</code> is <code>1/N</code>. Hopeless without the
+      homomorphism.</p>
+      <p><b>Blind the message (<code>sign(m * r^e) * r^-1</code>).</b> Classic, but the oracle only signs
+      valid 64-bit <code>gift_id</code>s, and <code>m * r^e mod N</code> is a full 2048-bit number, not a
+      hash it will produce. The smooth-factor-base forgery is the version that fits a 64-bit oracle.</p>
+      <p><b>A tiny factor base to shrink the linear algebra.</b> Smaller <code>B</code> makes both relations
+      and a smooth target astronomically rarer, and the rename-based target search becomes the bottleneck.
+      <code>B = 1024</code> balances a fast 172-unknown solve against a few hundred signatures and a few
+      hundred thousand cheap renames.</p>
+      <p><b>Avoid the crypto with the filesystem bugs alone.</b> Unwrapping and chowning the flag gift is
+      necessary but not sufficient: a readable gift still needs a valid signature for its
+      recipient-<code>1000</code> identifier, and only the forgery produces one.</p>
+    </div>
+  </div>
+
+  <div class="foot">
+    <span><span class="flake">&#10052;</span> GiftFS &middot; <a href="index.html">Advent of Pwn 2026</a> &middot; Day 11</span>
+  </div>
+
+</div>
+</body>
+</html>
